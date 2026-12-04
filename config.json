@@ -29,6 +29,8 @@
     { "prefix": "三峽國中_08車", "label": "第08車", "kind": "student" },
     { "prefix": "三峽國中_09車", "label": "第09車", "kind": "student" },
     { "prefix": "三峽國中_10車", "label": "第10車", "kind": "student" },
+    { "prefix": "三峽國中_11車", "label": "第11車", "kind": "student" },
+    { "prefix": "三峽國中_12車", "label": "第12車", "kind": "student" },
     { "prefix": "TEA", "label": "老師機", "kind": "teacher" }
   ],
   "otherLabel": "其他"

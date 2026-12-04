@@ -35,7 +35,7 @@
     { "prefix": "三峽國中_B車", "label": "B車(7th)", "kind": "student" },
     { "prefix": "三峽國中_C車", "label": "C車(7th)", "kind": "student" },
     { "prefix": "三峽國中_D車", "label": "D車(7th)", "kind": "student" },
-    { "prefix": "三峽國中_教師", "label": "教師(7th)", "kind": "teacher" }
+    { "prefix": "三峽國中_教師", "label": "教師(7th)", "kind": "teacher" },
     { "prefix": "iPad10", "label": "特教(10th)", "kind": "student" }
   ],
   "otherLabel": "其他"

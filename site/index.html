@@ -162,22 +162,18 @@
     const btn = document.getElementById("toggleTodo");
     if (!section || !btn) return;
 
-    const KEY = "ipad_monitor_todo_collapsed";
     const apply = (collapsed) => {
       section.classList.toggle("is-collapsed", collapsed);
       btn.setAttribute("aria-expanded", String(!collapsed));
       btn.textContent = collapsed ? "展開 ▼" : "收合 ▲";
     };
 
-    let collapsed = localStorage.getItem(KEY) === "false";
+    let collapsed = true;
     apply(collapsed);
 
     btn.addEventListener("click", () => {
       collapsed = !collapsed;
-      localStorage.setItem(KEY, String(collapsed));
       apply(collapsed);
     });
   })();
 </script>
-</body>
-</html>

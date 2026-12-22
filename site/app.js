@@ -114,7 +114,7 @@
       { n: lowAll, l: `全校低於 ${th.low}%`, sub: `含老師機・共 ${s.total} 台`, c: 'var(--low)', go: '#carts' },
       { n: s.stale, l: `${staleDays()} 天以上沒回報`, sub: '電量資料已過期', c: 'var(--stale)', go: '#staleList' },
     ];
-    $('#tiles').innerHTML = tiles.map((t, i) => `<button class="tile" data-go="${t.go}" style="--c:${t.c}"><div class="num">${t.n}</div><div class="lbl">${t.l}</div><small>${t.sub}</small></button>`).join('');
+    $('#tiles').innerHTML = tiles.map((t) => `<button class="tile" data-go="${t.go}" style="--c:${t.c}"><div class="num">${t.n}</div><div class="lbl">${t.l}</div><small>${t.sub}</small></button>`).join('');
     $('#tiles').querySelectorAll('.tile').forEach((b) => b.addEventListener('click', () => document.querySelector(b.dataset.go).scrollIntoView({ behavior: 'smooth', block: 'start' })));
   }
 
@@ -170,29 +170,156 @@
     }).join('');
   }
 
-  function chart(hist) {
-    if (!hist || hist.length < 2) return '<p class="chart-cap">電量紀錄還不夠多，監控站會持續累積（最多 14 天、80 筆）。</p>';
+  function chartSvg(hist) {
     const W = 560, H = 180, P = 28;
     const t0 = Date.parse(hist[0][0]), t1 = Date.parse(hist[hist.length - 1][0]);
     const x = (t) => P + ((Date.parse(t) - t0) / Math.max(1, t1 - t0)) * (W - P * 2);
     const y = (v) => H - P - (v / 100) * (H - P * 2);
     const pts = hist.map(([t, v]) => `${x(t).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
     const dots = hist.map(([t, v]) => `<circle cx="${x(t).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3.5" fill="#1f6f5c" data-t="${esc(when(t))}" data-v="${v}"><title>${when(t)}：${v}%</title></circle>`).join('');
-    return `<div class="chart-wrap" style="position:relative">
-      <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="電量變化圖">
-        <line x1="${P}" x2="${W - P}" y1="${y(data.thresholds.low)}" y2="${y(data.thresholds.low)}" stroke="#e8890c" stroke-dasharray="4 4"/>
-        <text x="${P}" y="${y(data.thresholds.low) - 4}" font-size="11" fill="#e8890c">${data.thresholds.low}%</text>
-        <line x1="${P}" x2="${W - P}" y1="${y(0)}" y2="${y(0)}" stroke="#ddd"/>
-        <line x1="${P}" x2="${W - P}" y1="${y(100)}" y2="${y(100)}" stroke="#eee"/>
-        <line class="chart-guide" x1="0" x2="0" y1="${P}" y2="${H - P}" stroke="#1f6f5c" stroke-width="1" stroke-dasharray="3 3" opacity="0.5" style="display:none"/>
-        <polyline points="${pts}" fill="none" stroke="#1f6f5c" stroke-width="2.5" stroke-linejoin="round"/>
-        ${dots}
-        <circle class="chart-focus" cx="0" cy="0" r="6" fill="#1f6f5c" stroke="#fff" stroke-width="2" style="display:none;pointer-events:none"/>
-        <text x="${P}" y="${H - 6}" font-size="11" fill="#777">${when(hist[0][0])}</text>
-        <text x="${W - P}" y="${H - 6}" font-size="11" fill="#777" text-anchor="end">${when(hist[hist.length - 1][0])}</text>
-      </svg>
-      <div class="chart-tip" style="display:none;position:absolute;pointer-events:none;background:rgba(17,24,39,0.92);color:#fff;font-size:12px;padding:4px 8px;border-radius:6px;white-space:nowrap;transform:translate(-50%,-135%);box-shadow:0 2px 6px rgba(0,0,0,0.2);z-index:10"></div>
-    </div><p class="chart-cap">每個點是平板回報給 Jamf 的電量（最多 14 天、80 筆）。滑鼠移到圖表上可查看各點時間。</p>`;
+    return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="電量變化圖">
+      <line x1="${P}" x2="${W - P}" y1="${y(data.thresholds.low)}" y2="${y(data.thresholds.low)}" stroke="#e8890c" stroke-dasharray="4 4"/>
+      <text x="${P}" y="${y(data.thresholds.low) - 4}" font-size="11" fill="#e8890c">${data.thresholds.low}%</text>
+      <line x1="${P}" x2="${W - P}" y1="${y(0)}" y2="${y(0)}" stroke="#ddd"/>
+      <line x1="${P}" x2="${W - P}" y1="${y(100)}" y2="${y(100)}" stroke="#eee"/>
+      <line class="chart-guide" x1="0" x2="0" y1="${P}" y2="${H - P}" stroke="#1f6f5c" stroke-width="1" stroke-dasharray="3 3" opacity="0.5" style="display:none"/>
+      <polyline points="${pts}" fill="none" stroke="#1f6f5c" stroke-width="2.5" stroke-linejoin="round"/>
+      ${dots}
+      <circle class="chart-focus" cx="0" cy="0" r="6" fill="#1f6f5c" stroke="#fff" stroke-width="2" style="display:none;pointer-events:none"/>
+      <text x="${P}" y="${H - 6}" font-size="11" fill="#777">${when(hist[0][0])}</text>
+      <text x="${W - P}" y="${H - 6}" font-size="11" fill="#777" text-anchor="end">${when(hist[hist.length - 1][0])}</text>
+    </svg>`;
+  }
+
+  function chart(hist) {
+    if (!hist || hist.length < 2) return '<p class="chart-cap">電量紀錄還不夠多，監控站會持續累積（最多 14 天、80 筆）。</p>';
+    const ranges = [
+      { k: 'all', label: '全部' },
+      { k: '24', label: '24h' },
+      { k: '12', label: '12h' },
+      { k: '6', label: '6h' },
+      { k: '3', label: '3h' },
+    ];
+    const btns = ranges.map((r) => `<button type="button" class="chart-range-btn" data-range="${r.k}" style="cursor:pointer;padding:2px 9px;border-radius:999px;border:1px solid #d1d5db;background:${r.k === 'all' ? '#1f6f5c' : '#fff'};color:${r.k === 'all' ? '#fff' : '#374151'};font-size:12px;">${r.label}</button>`).join('');
+    return `<div class="chart-panel" style="margin-top:10px">
+      <div class="chart-toolbar" style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;flex-wrap:wrap">
+        <span style="font-size:12px;color:#666">時間範圍：</span>
+        <div style="display:flex;gap:4px;flex-wrap:wrap">${btns}</div>
+      </div>
+      <div class="chart-wrap" style="position:relative">
+        <div class="chart-svg-box">${chartSvg(hist)}</div>
+        <div class="chart-tip" style="display:none;position:absolute;pointer-events:none;background:rgba(17,24,39,0.92);color:#fff;font-size:12px;padding:4px 8px;border-radius:6px;white-space:nowrap;transform:translate(-50%,-135%);box-shadow:0 2px 6px rgba(0,0,0,0.2);z-index:10"></div>
+      </div>
+      <p class="chart-cap">每個點是平板回報給 Jamf 的電量（最多 14 天、80 筆）。可點右上角按鈕或用滾輪縮放。</p>
+    </div>`;
+  }
+
+  function bindChart(fullHist) {
+    const panel = $('#detailBody .chart-panel');
+    if (!panel || !fullHist || fullHist.length < 2) return;
+    const svgBox = panel.querySelector('.chart-svg-box');
+    const tip = panel.querySelector('.chart-tip');
+    const buttons = [...panel.querySelectorAll('.chart-range-btn')];
+
+    let viewStart = 0;
+    let viewEnd = fullHist.length - 1;
+
+    function setActiveBtn(key) {
+      buttons.forEach((b) => {
+        const active = b.dataset.range === key;
+        b.style.background = active ? '#1f6f5c' : '#fff';
+        b.style.color = active ? '#fff' : '#374151';
+        b.style.borderColor = active ? '#1f6f5c' : '#d1d5db';
+      });
+    }
+
+    function renderView() {
+      const slice = fullHist.slice(viewStart, viewEnd + 1);
+      svgBox.innerHTML = chartSvg(slice);
+      tip.style.display = 'none';
+      const svg = svgBox.querySelector('svg');
+      const guide = svg.querySelector('.chart-guide');
+      const focus = svg.querySelector('.chart-focus');
+      const circles = [...svg.querySelectorAll('circle[data-t]')].map((el) => ({
+        cx: Number(el.getAttribute('cx')),
+        cy: Number(el.getAttribute('cy')),
+        t: el.dataset.t,
+        v: el.dataset.v,
+      }));
+
+      svg.addEventListener('mousemove', (e) => {
+        const rect = svg.getBoundingClientRect();
+        const mx = ((e.clientX - rect.left) / rect.width) * 560;
+        let best = circles[0];
+        let minDist = Math.abs(mx - best.cx);
+        for (const c of circles) {
+          const dist = Math.abs(mx - c.cx);
+          if (dist < minDist) { minDist = dist; best = c; }
+        }
+        guide.setAttribute('x1', best.cx);
+        guide.setAttribute('x2', best.cx);
+        guide.style.display = '';
+        focus.setAttribute('cx', best.cx);
+        focus.setAttribute('cy', best.cy);
+        focus.style.display = '';
+        tip.textContent = `${best.t}・${best.v}%`;
+        tip.style.left = `${(best.cx / 560) * 100}%`;
+        tip.style.top = `${(best.cy / 180) * 100}%`;
+        tip.style.display = '';
+      });
+
+      svg.addEventListener('mouseleave', () => {
+        guide.style.display = 'none';
+        focus.style.display = 'none';
+        tip.style.display = 'none';
+      });
+
+      svg.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const total = fullHist.length;
+        const curLen = viewEnd - viewStart + 1;
+        const step = Math.max(1, Math.round(curLen * 0.2));
+        const rect = svg.getBoundingClientRect();
+        const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+
+        if (e.deltaY < 0) {
+          if (curLen <= 4) return;
+          const addL = Math.round(step * ratio);
+          const addR = step - addL;
+          viewStart = Math.min(viewEnd - 3, viewStart + addL);
+          viewEnd = Math.max(viewStart + 3, viewEnd - addR);
+        } else {
+          const subL = Math.round(step * ratio);
+          const subR = step - subL;
+          viewStart = Math.max(0, viewStart - subL);
+          viewEnd = Math.min(total - 1, viewEnd + subR);
+        }
+        setActiveBtn(viewStart === 0 && viewEnd === total - 1 ? 'all' : '');
+        renderView();
+      }, { passive: false });
+    }
+
+    buttons.forEach((b) => {
+      b.addEventListener('click', () => {
+        const key = b.dataset.range;
+        if (key === 'all') {
+          viewStart = 0;
+          viewEnd = fullHist.length - 1;
+        } else {
+          const hours = Number(key);
+          const endMs = Date.parse(fullHist[fullHist.length - 1][0]);
+          const cutoff = endMs - hours * 3600 * 1000;
+          let idx = fullHist.findIndex(([t]) => Date.parse(t) >= cutoff);
+          if (idx < 0 || fullHist.length - idx < 2) idx = Math.max(0, fullHist.length - 2);
+          viewStart = idx;
+          viewEnd = fullHist.length - 1;
+        }
+        setActiveBtn(key);
+        renderView();
+      });
+    });
+
+    renderView();
   }
 
   function advice(d) {
@@ -219,46 +346,7 @@
       </dl>
       <div class="advice">💡 ${advice(d)}</div>
       ${chart(d.history)}`;
-
-    const wrap = $('#detailBody .chart-wrap');
-    if (wrap) {
-      const svg = wrap.querySelector('svg');
-      const tip = wrap.querySelector('.chart-tip');
-      const guide = wrap.querySelector('.chart-guide');
-      const focus = wrap.querySelector('.chart-focus');
-      const circles = [...wrap.querySelectorAll('circle[data-t]')].map((el) => ({
-        cx: Number(el.getAttribute('cx')),
-        cy: Number(el.getAttribute('cy')),
-        t: el.dataset.t,
-        v: el.dataset.v,
-      }));
-      svg.addEventListener('mousemove', (e) => {
-        const rect = svg.getBoundingClientRect();
-        const mx = ((e.clientX - rect.left) / rect.width) * 560;
-        let best = circles[0];
-        let minDist = Math.abs(mx - best.cx);
-        for (const c of circles) {
-          const dist = Math.abs(mx - c.cx);
-          if (dist < minDist) { minDist = dist; best = c; }
-        }
-        guide.setAttribute('x1', best.cx);
-        guide.setAttribute('x2', best.cx);
-        guide.style.display = '';
-        focus.setAttribute('cx', best.cx);
-        focus.setAttribute('cy', best.cy);
-        focus.style.display = '';
-        tip.textContent = `${best.t}・${best.v}%`;
-        tip.style.left = `${(best.cx / 560) * 100}%`;
-        tip.style.top = `${(best.cy / 180) * 100}%`;
-        tip.style.display = '';
-      });
-      svg.addEventListener('mouseleave', () => {
-        guide.style.display = 'none';
-        focus.style.display = 'none';
-        tip.style.display = 'none';
-      });
-    }
-
+    bindChart(d.history);
     $('#detail').showModal();
   }
 

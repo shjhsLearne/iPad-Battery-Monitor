@@ -4,9 +4,8 @@
   const DONE_KEY = 'ipadBatt.done.v1';
   const PREF_KEY = 'ipadBatt.pref.v1';
   const REFRESH_MS = 5 * 60 * 1000;
-  // 每 30 分鐘抓一次；保留排程與發布延遲空間，超過 70 分鐘才提醒「可能延遲」
   const STALE_DATA_MIN = 70;
-  const APP_VERSION = '1.4.6'; // 改版時同步改 sw.js、version.json、index.html 的 ?v=
+  const APP_VERSION = '1.4.6';
   const FLAG = {
     critical: { t: '電量危險', c: 'var(--crit)' },
     low: { t: '電量偏低', c: 'var(--low)' },
@@ -21,7 +20,7 @@
   const pref = Object.assign({ showTeacher: false, hideDone: false }, load(PREF_KEY, {}));
 
   function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }
-  function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 無痕模式 */ } }
+  function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   function color(d) {
@@ -44,7 +43,6 @@
     if (!iso) return '—';
     return new Date(iso).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
   }
-  // 格號：名稱最後是「數字-數字」時（例：TEA-1-30）顯示 1-30，避免幾台都顯示成 30 分不出來
   const slotNo = (d) => {
     if (d.slot == null) return '—';
     const m = /(?:^|[-_])(\d+)[-_](\d+)$/.exec(d.name || '');
@@ -53,7 +51,6 @@
   const where = (d) => d.kind === 'other' ? d.name : `${d.cartLabel}${d.slot != null ? ` ${slotNo(d)} 號` : ''}`;
   const doneKey = (d) => `${d.id}@${d.reportedAt}`;
   const isDone = (d) => !!done[doneKey(d)];
-  // 待檢查卡片：電量還夠、只是半夜沒充飽的，改用紫色（跟「半夜沒充飽」標籤同色），避免綠色被誤會成沒問題
   const todoColor = (d) => (color(d) === 'var(--ok)' && d.flags.includes('night') ? 'var(--night)' : color(d));
   const batt = (d, c = color(d)) => `<span class="batt" style="--c:${c};--p:${d.battery ?? 0}"><span>${d.battery ?? '?'}%</span></span>`;
   const tags = (d) => d.flags.filter((f) => FLAG[f]).map((f) => `<span class="tag" style="--t:${FLAG[f].c}">${FLAG[f].t}</span>`).join('');
@@ -70,7 +67,6 @@
       if (!res.ok) throw new Error(res.status);
       data = await res.json();
       dataReadFailed = false;
-      // 清掉已經不存在的打勾紀錄（平板回報新電量後，舊的勾自動失效）
       const valid = new Set(data.devices.map(doneKey));
       done = Object.fromEntries(Object.entries(done).filter(([k]) => valid.has(k)));
       save(DONE_KEY, done);
@@ -84,7 +80,6 @@
     }
   }
 
-  // 學校名稱與門檻數字來自 config.json（由 fetch_jamf.py 寫進 data.json）
   function applyConfig() {
     const sc = data.school || {}, th = data.thresholds;
     document.querySelectorAll('[data-school]').forEach((el) => { if (sc[el.dataset.school]) el.textContent = sc[el.dataset.school]; });
@@ -148,7 +143,7 @@
       const k = d.cartLabel; if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push(d);
     }
-    const order = data.carts || [];  // 依 config.json 的車子順序排
+    const order = data.carts || [];
     const keys = [...groups.keys()].sort((a, b) => (order.indexOf(a) + 99) % 99 - (order.indexOf(b) + 99) % 99);
     $('#carts').innerHTML = keys.map((k) => {
       const list = groups.get(k).sort((a, b) => (a.slot ?? 999) - (b.slot ?? 999) || a.name.localeCompare(b.name));
@@ -165,7 +160,6 @@
   function renderStale() {
     const all = data.devices.filter((d) => d.flags.includes('stale'));
     if (!all.length) { $('#staleList').innerHTML = `<div class="empty">全部平板 ${staleDays()} 天內都有回報 👍</div>`; return; }
-    // 跟充電車總覽一樣依車分組（照 config.json 的車子順序），車內依格號排
     $('#staleList').innerHTML = cartGroups().map(([label, list]) => {
       const st = list.filter((d) => d.flags.includes('stale'));
       if (!st.length) return '';
@@ -183,16 +177,22 @@
     const x = (t) => P + ((Date.parse(t) - t0) / Math.max(1, t1 - t0)) * (W - P * 2);
     const y = (v) => H - P - (v / 100) * (H - P * 2);
     const pts = hist.map(([t, v]) => `${x(t).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
-    return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="電量變化圖">
-      <line x1="${P}" x2="${W - P}" y1="${y(data.thresholds.low)}" y2="${y(data.thresholds.low)}" stroke="#e8890c" stroke-dasharray="4 4"/>
-      <text x="${P}" y="${y(data.thresholds.low) - 4}" font-size="11" fill="#e8890c">${data.thresholds.low}%</text>
-      <line x1="${P}" x2="${W - P}" y1="${y(0)}" y2="${y(0)}" stroke="#ddd"/>
-      <line x1="${P}" x2="${W - P}" y1="${y(100)}" y2="${y(100)}" stroke="#eee"/>
-      <polyline points="${pts}" fill="none" stroke="#1f6f5c" stroke-width="2.5" stroke-linejoin="round"/>
-      ${hist.map(([t, v]) => `<circle cx="${x(t)}" cy="${y(v)}" r="3.5" fill="#1f6f5c"><title>${when(t)}：${v}%</title></circle>`).join('')}
-      <text x="${P}" y="${H - 6}" font-size="11" fill="#777">${when(hist[0][0])}</text>
-      <text x="${W - P}" y="${H - 6}" font-size="11" fill="#777" text-anchor="end">${when(hist[hist.length - 1][0])}</text>
-    </svg><p class="chart-cap">每個點是平板回報給 Jamf 的電量（最多 14 天、80 筆）。</p>`;
+    const dots = hist.map(([t, v]) => `<circle cx="${x(t).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3.5" fill="#1f6f5c" data-t="${esc(when(t))}" data-v="${v}"><title>${when(t)}：${v}%</title></circle>`).join('');
+    return `<div class="chart-wrap" style="position:relative">
+      <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="電量變化圖">
+        <line x1="${P}" x2="${W - P}" y1="${y(data.thresholds.low)}" y2="${y(data.thresholds.low)}" stroke="#e8890c" stroke-dasharray="4 4"/>
+        <text x="${P}" y="${y(data.thresholds.low) - 4}" font-size="11" fill="#e8890c">${data.thresholds.low}%</text>
+        <line x1="${P}" x2="${W - P}" y1="${y(0)}" y2="${y(0)}" stroke="#ddd"/>
+        <line x1="${P}" x2="${W - P}" y1="${y(100)}" y2="${y(100)}" stroke="#eee"/>
+        <line class="chart-guide" x1="0" x2="0" y1="${P}" y2="${H - P}" stroke="#1f6f5c" stroke-width="1" stroke-dasharray="3 3" opacity="0.5" style="display:none"/>
+        <polyline points="${pts}" fill="none" stroke="#1f6f5c" stroke-width="2.5" stroke-linejoin="round"/>
+        ${dots}
+        <circle class="chart-focus" cx="0" cy="0" r="6" fill="#1f6f5c" stroke="#fff" stroke-width="2" style="display:none;pointer-events:none"/>
+        <text x="${P}" y="${H - 6}" font-size="11" fill="#777">${when(hist[0][0])}</text>
+        <text x="${W - P}" y="${H - 6}" font-size="11" fill="#777" text-anchor="end">${when(hist[hist.length - 1][0])}</text>
+      </svg>
+      <div class="chart-tip" style="display:none;position:absolute;pointer-events:none;background:rgba(17,24,39,0.92);color:#fff;font-size:12px;padding:4px 8px;border-radius:6px;white-space:nowrap;transform:translate(-50%,-135%);box-shadow:0 2px 6px rgba(0,0,0,0.2);z-index:10"></div>
+    </div><p class="chart-cap">每個點是平板回報給 Jamf 的電量（最多 14 天、80 筆）。滑鼠移到圖表上可查看各點時間。</p>`;
   }
 
   function advice(d) {
@@ -219,6 +219,46 @@
       </dl>
       <div class="advice">💡 ${advice(d)}</div>
       ${chart(d.history)}`;
+
+    const wrap = $('#detailBody .chart-wrap');
+    if (wrap) {
+      const svg = wrap.querySelector('svg');
+      const tip = wrap.querySelector('.chart-tip');
+      const guide = wrap.querySelector('.chart-guide');
+      const focus = wrap.querySelector('.chart-focus');
+      const circles = [...wrap.querySelectorAll('circle[data-t]')].map((el) => ({
+        cx: Number(el.getAttribute('cx')),
+        cy: Number(el.getAttribute('cy')),
+        t: el.dataset.t,
+        v: el.dataset.v,
+      }));
+      svg.addEventListener('mousemove', (e) => {
+        const rect = svg.getBoundingClientRect();
+        const mx = ((e.clientX - rect.left) / rect.width) * 560;
+        let best = circles[0];
+        let minDist = Math.abs(mx - best.cx);
+        for (const c of circles) {
+          const dist = Math.abs(mx - c.cx);
+          if (dist < minDist) { minDist = dist; best = c; }
+        }
+        guide.setAttribute('x1', best.cx);
+        guide.setAttribute('x2', best.cx);
+        guide.style.display = '';
+        focus.setAttribute('cx', best.cx);
+        focus.setAttribute('cy', best.cy);
+        focus.style.display = '';
+        tip.textContent = `${best.t}・${best.v}%`;
+        tip.style.left = `${(best.cx / 560) * 100}%`;
+        tip.style.top = `${(best.cy / 180) * 100}%`;
+        tip.style.display = '';
+      });
+      svg.addEventListener('mouseleave', () => {
+        guide.style.display = 'none';
+        focus.style.display = 'none';
+        tip.style.display = 'none';
+      });
+    }
+
     $('#detail').showModal();
   }
 
@@ -248,8 +288,6 @@
     try { await navigator.clipboard.writeText(text); toast(`已複製 ${items.length} 台的清單，可以貼到 LINE`); } catch { toast('複製失敗，請手動選取'); }
   });
 
-  // ── 列印巡車單 ──────────────────────────────────────────
-  // 黑白印表機也看得懂：除了顏色，每格再用一個字標問題（危／低／夜／續／久）
   const MARK = { critical: '危', low: '低', night: '夜', persist: '續', stale: '久' };
   const isProblem = (d) => !d.flags.includes('stale') && d.flags.some((f) => PROBLEM.includes(f));
   const marks = (d) => (d.flags.includes('stale') ? ['stale'] : d.flags.filter((f) => MARK[f])).map((f) => MARK[f]).join('');
@@ -276,13 +314,13 @@
     const legend = `<div class="ps-legend">
       <span><i class="ps-ok"></i>${th.low}% 以上</span><span><i class="ps-low"></i>${th.critical}–${th.low - 1}%</span>
       <span><i class="ps-crit"></i>低於 ${th.critical}%</span><span><i class="ps-stale"></i>${staleDays()} 天以上沒回報</span>
-      <span class="ps-key">粗框＋□＝要檢查　危＝低於 ${th.critical}%　低＝低於 ${th.low}%　夜＝半夜沒充飽　續＝連續低電量　久＝很久沒回報</span></div>`;
+      <span class="ps-key">粗框＋□＝要檢查 危＝低於 ${th.critical}% 低＝低於 ${th.low}% 夜＝半夜沒充飽 續＝連續低電量 久＝很久沒回報</span></div>`;
     const rows = todo.map((d) => `<tr>
       <td class="ps-where">${esc(d.cartLabel)}<b>${slotNo(d)} 號</b></td>
       <td class="ps-num">${d.battery ?? '?'}%</td>
       <td>${d.flags.filter((f) => FLAG[f] && f !== 'stale').map((f) => FLAG[f].t).join('、')}</td>
       <td class="ps-small">${esc(d.name)}<br>${when(d.reportedAt)} 回報</td>
-      <td class="ps-checks">□ 換線後會充　□ 換一格會充<br>□ 平板充電孔　□ 其他：＿＿＿＿</td></tr>`).join('');
+      <td class="ps-checks">□ 換線後會充 □ 換一格會充<br>□ 平板充電孔 □ 其他：＿＿＿＿</td></tr>`).join('');
     const carts = cartGroups().map(([label, list]) => {
       const bad = list.filter(isProblem).length;
       const stale = list.filter((d) => d.flags.includes('stale')).length;
@@ -316,10 +354,8 @@
     buildPrintSheet();
     window.print();
   });
-  window.addEventListener('beforeprint', buildPrintSheet); // 直接按 Ctrl+P 也印巡車單
+  window.addEventListener('beforeprint', buildPrintSheet);
 
-  // ── 新版本通知 ──────────────────────────────────────────
-  // 用 version.json 當「閘門」：版本號真的不一樣才提示，避免假更新一直跳。
   const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   const RELOAD_KEY = 'ipadBatt.reloadedFor';
   let swReg = null;
@@ -341,21 +377,20 @@
         sessionStorage.removeItem(RELOAD_KEY);
         return;
       }
-      if (swReg) swReg.update().catch(() => {}); // 順便請瀏覽器去抓新的 Service Worker
+      if (swReg) swReg.update().catch(() => {});
       showUpdate(version);
-    } catch { /* 斷線時略過 */ }
+    } catch {}
   }
 
   function applyUpdate() {
     $('#updateBar').hidden = true;
     const waiting = swReg && swReg.waiting;
-    // 同一個版本已經重新整理過還是舊的（網頁快取還沒過期）：改用帶版本號的網址強制拿新頁
     const already = sessionStorage.getItem(RELOAD_KEY) === newVersion;
     sessionStorage.setItem(RELOAD_KEY, newVersion || '');
     if (waiting && !already) {
       wantReload = true;
       waiting.postMessage({ type: 'SKIP_WAITING' });
-      setTimeout(() => location.reload(), 3000); // 保險：新 Service Worker 沒接手也照樣重新整理
+      setTimeout(() => location.reload(), 3000);
     } else if (already) {
       location.replace(`${location.pathname}?v=${encodeURIComponent(newVersion)}`);
     } else {
@@ -368,7 +403,6 @@
 
   if ('serviceWorker' in navigator) {
     if (isLocal) {
-      // 本機開發不用 Service Worker，避免快取擋住修改
       navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister()));
     } else {
       navigator.serviceWorker.addEventListener('controllerchange', () => { if (wantReload) location.reload(); });
@@ -378,7 +412,6 @@
           const nw = reg.installing;
           if (!nw) return;
           nw.addEventListener('statechange', () => {
-            // 已經有舊版在控制畫面、新版裝好在等待 → 再用 version.json 確認真的換版
             if (nw.state === 'installed' && navigator.serviceWorker.controller) checkVersion();
           });
         });

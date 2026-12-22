@@ -60,6 +60,63 @@
     clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2200);
   }
 
+  let hoverTip = null;
+  function ensureHoverTip() {
+    if (hoverTip) return hoverTip;
+    hoverTip = document.createElement('div');
+    hoverTip.id = 'slotHoverTip';
+    Object.assign(hoverTip.style, {
+      position: 'fixed',
+      display: 'none',
+      pointerEvents: 'none',
+      zIndex: '9999',
+      background: 'rgba(17, 24, 39, 0.95)',
+      color: '#fff',
+      padding: '10px 12px',
+      borderRadius: '10px',
+      boxShadow: '0 8px 24px rgba(0,0,0,0.28)',
+      fontSize: '13px',
+      lineHeight: '1.45',
+      minWidth: '185px',
+      maxWidth: '260px',
+      border: '1px solid rgba(255,255,255,0.12)',
+    });
+    document.body.appendChild(hoverTip);
+    return hoverTip;
+  }
+
+  function showHoverTip(d, e) {
+    const tip = ensureHoverTip();
+    const flagText = d.flags.filter((f) => FLAG[f]).map((f) => FLAG[f].t).join('、');
+    tip.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px">
+        <strong style="font-size:14px">${esc(where(d))}</strong>
+        <span style="font-weight:700;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,0.15);font-size:12px">${d.battery ?? '?'}%</span>
+      </div>
+      <div style="color:#d1d5db;font-size:12px">${esc(d.name)}</div>
+      <div style="color:#9ca3af;font-size:12px;margin-top:2px">回報：${when(d.reportedAt)}（${ago(d.reportedAt)}）</div>
+      ${flagText ? `<div style="margin-top:5px;color:#fca5a5;font-size:12px;font-weight:600">⚠ ${esc(flagText)}</div>` : `<div style="margin-top:5px;color:#6ee7b7;font-size:12px">✓ 狀態正常</div>`}
+      <div style="margin-top:4px;color:#9ca3af;font-size:11px">點擊查看歷史曲線</div>`;
+    tip.style.display = 'block';
+    moveHoverTip(e);
+  }
+
+  function moveHoverTip(e) {
+    if (!hoverTip || hoverTip.style.display === 'none') return;
+    const pad = 14;
+    const rect = hoverTip.getBoundingClientRect();
+    let x = e.clientX + pad;
+    let y = e.clientY + pad;
+    if (x + rect.width > window.innerWidth - 8) x = e.clientX - rect.width - pad;
+    if (y + rect.height > window.innerHeight - 8) y = e.clientY - rect.height - pad;
+    hoverTip.style.left = `${Math.max(8, x)}px`;
+    hoverTip.style.top = `${Math.max(8, y)}px`;
+  }
+
+  function hideHoverTip() {
+    if (hoverTip) hoverTip.style.display = 'none';
+  }
+
   async function fetchData() {
     const st = $('#status');
     try {
@@ -152,7 +209,7 @@
       return `<div class="cart"><div class="cart-head"><h3>${esc(k)}</h3>
         <span class="sum">${list.length} 台${bad ? `・<b>${bad} 台要注意</b>` : (stale ? '' : '・正常')}${stale ? `・${stale} 台沒回報` : ''}</span></div>
         <div class="slots">${list.map((d) => `<button class="slot ${d.flags.includes('stale') ? 'stale' : ''} ${!d.flags.includes('stale') && d.flags.some((f) => PROBLEM.includes(f)) ? 'flag' : ''}"
-          style="--c:${color(d)};--p:${d.battery ?? 0};--o:${d.flags.includes('night') || d.flags.includes('persist') ? 'var(--night)' : color(d)}" data-id="${d.id}" type="button" title="${esc(d.name)}：${d.battery ?? '?'}%（${ago(d.reportedAt)}回報）">
+          style="--c:${color(d)};--p:${d.battery ?? 0};--o:${d.flags.includes('night') || d.flags.includes('persist') ? 'var(--night)' : color(d)}" data-id="${d.id}" type="button">
           <span class="n">${slotNo(d)}</span><span class="v">${d.battery ?? '?'}</span></button>`).join('')}</div></div>`;
     }).join('');
   }
@@ -163,7 +220,7 @@
     $('#staleList').innerHTML = cartGroups().map(([label, list]) => {
       const st = list.filter((d) => d.flags.includes('stale'));
       if (!st.length) return '';
-      const items = st.map((d) => `<button class="stale-item" data-id="${d.id}" type="button" title="${esc(d.name)}">${d.kind === 'other' ? esc(d.name) : `${slotNo(d)} 號`}<small>${d.battery ?? '?'}%・${ago(d.reportedAt)}</small></button>`).join('');
+      const items = st.map((d) => `<button class="stale-item" data-id="${d.id}" type="button">${d.kind === 'other' ? esc(d.name) : `${slotNo(d)} 號`}<small>${d.battery ?? '?'}%・${ago(d.reportedAt)}</small></button>`).join('');
       return `<div class="cart stale-cart"><div class="cart-head"><h3>${esc(label)}</h3>
         <span class="sum">${st.length} 台沒回報・共 ${list.length} 台</span></div>
         <div class="stale-items">${items}</div></div>`;
@@ -394,6 +451,7 @@
 
   function openDetail(id) {
     const d = data.devices.find((x) => x.id === id); if (!d) return;
+    hideHoverTip();
     $('#detailBody').innerHTML = `
       <h3>${esc(where(d))}</h3>
       <div class="tags" style="margin-top:6px">${tags(d) || '<span class="tag" style="--t:var(--ok)">正常</span>'}</div>
@@ -419,6 +477,21 @@
     const t = e.target.closest('[data-id]');
     if (t && !e.target.closest('[data-done]')) openDetail(t.dataset.id);
   });
+  document.addEventListener('mouseover', (e) => {
+    if (!data) return;
+    const el = e.target.closest('.slot[data-id], .stale-item[data-id]');
+    if (!el) { hideHoverTip(); return; }
+    const d = data.devices.find((x) => x.id === el.dataset.id);
+    if (d) showHoverTip(d, e);
+  });
+  document.addEventListener('mousemove', (e) => {
+    if (hoverTip && hoverTip.style.display === 'block') moveHoverTip(e);
+  });
+  document.addEventListener('mouseout', (e) => {
+    const el = e.target.closest('.slot[data-id], .stale-item[data-id]');
+    if (el && !el.contains(e.relatedTarget)) hideHoverTip();
+  });
+  document.addEventListener('scroll', hideHoverTip, { passive: true });
   document.addEventListener('change', (e) => {
     const id = e.target.dataset?.done; if (!id) return;
     const d = data.devices.find((x) => x.id === id);

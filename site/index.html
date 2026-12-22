@@ -169,7 +169,7 @@
       btn.textContent = collapsed ? "展開 ▼" : "收合 ▲";
     };
 
-    let collapsed = localStorage.getItem(KEY) === "true";
+    let collapsed = localStorage.getItem(KEY) === "false";
     apply(collapsed);
 
     btn.addEventListener("click", () => {

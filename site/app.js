@@ -170,14 +170,14 @@
     }).join('');
   }
 
-  function chartSvg(hist) {
+  function chartSvg(hist, canPan) {
     const W = 560, H = 180, P = 28;
     const t0 = Date.parse(hist[0][0]), t1 = Date.parse(hist[hist.length - 1][0]);
     const x = (t) => P + ((Date.parse(t) - t0) / Math.max(1, t1 - t0)) * (W - P * 2);
     const y = (v) => H - P - (v / 100) * (H - P * 2);
     const pts = hist.map(([t, v]) => `${x(t).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
     const dots = hist.map(([t, v]) => `<circle cx="${x(t).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3.5" fill="#1f6f5c" data-t="${esc(when(t))}" data-v="${v}"><title>${when(t)}：${v}%</title></circle>`).join('');
-    return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="電量變化圖">
+    return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="電量變化圖" style="user-select:none;cursor:${canPan ? 'grab' : 'default'}">
       <line x1="${P}" x2="${W - P}" y1="${y(data.thresholds.low)}" y2="${y(data.thresholds.low)}" stroke="#e8890c" stroke-dasharray="4 4"/>
       <text x="${P}" y="${y(data.thresholds.low) - 4}" font-size="11" fill="#e8890c">${data.thresholds.low}%</text>
       <line x1="${P}" x2="${W - P}" y1="${y(0)}" y2="${y(0)}" stroke="#ddd"/>
@@ -207,10 +207,10 @@
         <div style="display:flex;gap:4px;flex-wrap:wrap">${btns}</div>
       </div>
       <div class="chart-wrap" style="position:relative">
-        <div class="chart-svg-box">${chartSvg(hist)}</div>
+        <div class="chart-svg-box">${chartSvg(hist, false)}</div>
         <div class="chart-tip" style="display:none;position:absolute;pointer-events:none;background:rgba(17,24,39,0.92);color:#fff;font-size:12px;padding:4px 8px;border-radius:6px;white-space:nowrap;transform:translate(-50%,-135%);box-shadow:0 2px 6px rgba(0,0,0,0.2);z-index:10"></div>
       </div>
-      <p class="chart-cap">每個點是平板回報給 Jamf 的電量（最多 14 天、80 筆）。可點右上角按鈕或用滾輪縮放。</p>
+      <p class="chart-cap">每個點是平板回報給 Jamf 的電量（最多 14 天、80 筆）。可點按鈕或滾輪縮放，放大後可用小手左右拖曳。</p>
     </div>`;
   }
 
@@ -223,6 +223,11 @@
 
     let viewStart = 0;
     let viewEnd = fullHist.length - 1;
+    let isDragging = false;
+    let dragStartX = 0;
+    let dragOrigStart = 0;
+    let dragOrigEnd = 0;
+    let dragSvgWidth = 504;
 
     function setActiveBtn(key) {
       buttons.forEach((b) => {
@@ -234,8 +239,10 @@
     }
 
     function renderView() {
+      const total = fullHist.length;
+      const canPan = (viewEnd - viewStart + 1) < total;
       const slice = fullHist.slice(viewStart, viewEnd + 1);
-      svgBox.innerHTML = chartSvg(slice);
+      svgBox.innerHTML = chartSvg(slice, canPan);
       tip.style.display = 'none';
       const svg = svgBox.querySelector('svg');
       const guide = svg.querySelector('.chart-guide');
@@ -247,7 +254,27 @@
         v: el.dataset.v,
       }));
 
+      if (isDragging) {
+        svg.style.cursor = 'grabbing';
+      }
+
+      svg.addEventListener('mousedown', (e) => {
+        if (!canPan || e.button !== 0) return;
+        e.preventDefault();
+        isDragging = true;
+        dragStartX = e.clientX;
+        dragOrigStart = viewStart;
+        dragOrigEnd = viewEnd;
+        const rect = svg.getBoundingClientRect();
+        dragSvgWidth = Math.max(1, rect.width * ((560 - 56) / 560));
+        svg.style.cursor = 'grabbing';
+        guide.style.display = 'none';
+        focus.style.display = 'none';
+        tip.style.display = 'none';
+      });
+
       svg.addEventListener('mousemove', (e) => {
+        if (isDragging) return;
         const rect = svg.getBoundingClientRect();
         const mx = ((e.clientX - rect.left) / rect.width) * 560;
         let best = circles[0];
@@ -269,6 +296,7 @@
       });
 
       svg.addEventListener('mouseleave', () => {
+        if (isDragging) return;
         guide.style.display = 'none';
         focus.style.display = 'none';
         tip.style.display = 'none';
@@ -276,7 +304,6 @@
 
       svg.addEventListener('wheel', (e) => {
         e.preventDefault();
-        const total = fullHist.length;
         const curLen = viewEnd - viewStart + 1;
         const step = Math.max(1, Math.round(curLen * 0.2));
         const rect = svg.getBoundingClientRect();
@@ -298,6 +325,40 @@
         renderView();
       }, { passive: false });
     }
+
+    const onMouseMove = (e) => {
+      if (!isDragging) return;
+      const curLen = dragOrigEnd - dragOrigStart + 1;
+      const total = fullHist.length;
+      const dx = e.clientX - dragStartX;
+      const shift = Math.round((-dx / dragSvgWidth) * (curLen - 1));
+      let nextStart = dragOrigStart + shift;
+      nextStart = Math.max(0, Math.min(total - curLen, nextStart));
+      const nextEnd = nextStart + curLen - 1;
+      if (nextStart !== viewStart || nextEnd !== viewEnd) {
+        viewStart = nextStart;
+        viewEnd = nextEnd;
+        setActiveBtn('');
+        renderView();
+      }
+    };
+
+    const onMouseUp = () => {
+      if (!isDragging) return;
+      isDragging = false;
+      const svg = svgBox.querySelector('svg');
+      if (svg) {
+        const canPan = (viewEnd - viewStart + 1) < fullHist.length;
+        svg.style.cursor = canPan ? 'grab' : 'default';
+      }
+    };
+
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+    $('#detail').addEventListener('close', () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    }, { once: true });
 
     buttons.forEach((b) => {
       b.addEventListener('click', () => {

@@ -182,10 +182,10 @@
       <text x="${P}" y="${y(data.thresholds.low) - 4}" font-size="11" fill="#e8890c">${data.thresholds.low}%</text>
       <line x1="${P}" x2="${W - P}" y1="${y(0)}" y2="${y(0)}" stroke="#ddd"/>
       <line x1="${P}" x2="${W - P}" y1="${y(100)}" y2="${y(100)}" stroke="#eee"/>
-      <line class="chart-guide" x1="0" x2="0" y1="${P}" y2="${H - P}" stroke="#1f6f5c" stroke-width="1" stroke-dasharray="3 3" opacity="0.5" style="display:none"/>
+      <line class="chart-guide" x1="0" x2="0" y1="${P}" y2="${H - P}" stroke="#dc2626" stroke-width="1" stroke-dasharray="3 3" opacity="0.6" style="display:none"/>
       <polyline points="${pts}" fill="none" stroke="#1f6f5c" stroke-width="2.5" stroke-linejoin="round"/>
       ${dots}
-      <circle class="chart-focus" cx="0" cy="0" r="6" fill="#1f6f5c" stroke="#fff" stroke-width="2" style="display:none;pointer-events:none"/>
+      <circle class="chart-focus" cx="0" cy="0" r="6" fill="#dc2626" stroke="#fff" stroke-width="2" style="display:none;pointer-events:none"/>
       <text x="${P}" y="${H - 6}" font-size="11" fill="#777">${when(hist[0][0])}</text>
       <text x="${W - P}" y="${H - 6}" font-size="11" fill="#777" text-anchor="end">${when(hist[hist.length - 1][0])}</text>
     </svg>`;

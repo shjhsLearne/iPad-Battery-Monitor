@@ -23,6 +23,17 @@
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+  function isCharging(d) {
+    if (d.flags.includes('stale') || d.battery == null || d.battery >= 100) return false;
+    if (d.trend != null) return d.trend > 0;
+    if (d.history && d.history.length >= 2) {
+      const prev = d.history[d.history.length - 2][1];
+      const curr = d.history[d.history.length - 1][1];
+      return curr > prev;
+    }
+    return false;
+  }
+
   function color(d) {
     if (d.flags.includes('stale')) return 'var(--stale)';
     if (d.battery == null) return 'var(--stale)';
@@ -52,7 +63,7 @@
   const doneKey = (d) => `${d.id}@${d.reportedAt}`;
   const isDone = (d) => !!done[doneKey(d)];
   const todoColor = (d) => (color(d) === 'var(--ok)' && d.flags.includes('night') ? 'var(--night)' : color(d));
-  const batt = (d, c = color(d)) => `<span class="batt" style="--c:${c};--p:${d.battery ?? 0}"><span>${d.battery ?? '?'}%</span></span>`;
+  const batt = (d, c = color(d)) => `<span class="batt${isCharging(d) ? ' charging' : ''}" style="--c:${c};--p:${d.battery ?? 0}"><span>${d.battery ?? '?'}%</span></span>`;
   const tags = (d) => d.flags.filter((f) => FLAG[f]).map((f) => `<span class="tag" style="--t:${FLAG[f].c}">${FLAG[f].t}</span>`).join('');
 
   function toast(msg) {
@@ -88,14 +99,16 @@
   function showHoverTip(d, e) {
     const tip = ensureHoverTip();
     const flagText = d.flags.filter((f) => FLAG[f]).map((f) => FLAG[f].t).join('、');
+    const charging = isCharging(d);
     tip.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px">
         <strong style="font-size:14px">${esc(where(d))}</strong>
-        <span style="font-weight:700;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,0.15);font-size:12px">${d.battery ?? '?'}%</span>
+        <span style="font-weight:700;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,0.15);font-size:12px">${d.battery ?? '?'}%${charging ? ' ⚡' : ''}</span>
       </div>
       <div style="color:#d1d5db;font-size:12px">${esc(d.name)}</div>
       <div style="color:#9ca3af;font-size:12px;margin-top:2px">回報：${when(d.reportedAt)}（${ago(d.reportedAt)}）</div>
-      ${flagText ? `<div style="margin-top:5px;color:#fca5a5;font-size:12px;font-weight:600">⚠ ${esc(flagText)}</div>` : `<div style="margin-top:5px;color:#6ee7b7;font-size:12px">✓ 狀態正常</div>`}
+      ${charging ? `<div style="margin-top:4px;color:#93c5fd;font-size:12px;font-weight:600">〰 電量上升中（充電中）</div>` : ''}
+      ${flagText ? `<div style="margin-top:4px;color:#fca5a5;font-size:12px;font-weight:600">⚠ ${esc(flagText)}</div>` : (!charging ? `<div style="margin-top:5px;color:#6ee7b7;font-size:12px">✓ 狀態正常</div>` : '')}
       <div style="margin-top:4px;color:#9ca3af;font-size:11px">點擊查看歷史曲線</div>`;
     tip.style.display = 'block';
     moveHoverTip(e);
@@ -208,7 +221,7 @@
       const stale = list.filter((d) => d.flags.includes('stale')).length;
       return `<div class="cart"><div class="cart-head"><h3>${esc(k)}</h3>
         <span class="sum">${list.length} 台${bad ? `・<b>${bad} 台要注意</b>` : (stale ? '' : '・正常')}${stale ? `・${stale} 台沒回報` : ''}</span></div>
-        <div class="slots">${list.map((d) => `<button class="slot ${d.flags.includes('stale') ? 'stale' : ''} ${!d.flags.includes('stale') && d.flags.some((f) => PROBLEM.includes(f)) ? 'flag' : ''}"
+        <div class="slots">${list.map((d) => `<button class="slot ${d.flags.includes('stale') ? 'stale' : ''} ${!d.flags.includes('stale') && d.flags.some((f) => PROBLEM.includes(f)) ? 'flag' : ''} ${isCharging(d) ? 'charging' : ''}"
           style="--c:${color(d)};--p:${d.battery ?? 0};--o:${d.flags.includes('night') || d.flags.includes('persist') ? 'var(--night)' : color(d)}" data-id="${d.id}" type="button">
           <span class="n">${slotNo(d)}</span><span class="v">${d.battery ?? '?'}</span></button>`).join('')}</div></div>`;
     }).join('');

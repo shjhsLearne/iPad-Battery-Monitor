@@ -64,13 +64,13 @@
     z-index: 2;
   }
 
-  /* 後方半透明波浪（使用原本格子的 --c 色系） */
+  /* 後方半透明波浪（使用原本格子的 --c 色系，從底部往上填滿至 --p%） */
   .slot.charging::before,
   .batt.charging::before {
     content: "";
     position: absolute;
     left: 50%;
-    bottom: calc(var(--p, 50) * 1%);
+    top: calc((100 - var(--p, 50)) * 1%);
     width: 240%;
     padding-bottom: 240%;
     background: var(--c);
@@ -88,7 +88,7 @@
     content: "";
     position: absolute;
     left: 50%;
-    bottom: calc(var(--p, 50) * 1%);
+    top: calc((100 - var(--p, 50)) * 1%);
     width: 240%;
     padding-bottom: 240%;
     background: var(--c);

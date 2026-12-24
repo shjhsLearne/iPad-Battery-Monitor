@@ -49,7 +49,7 @@
     background: #f3f4f6;
   }
 
-  /* 充電中：保留原本形狀與色系，只加上依電量高度起伏的波浪 */
+  /* 充電中：保留原本形狀與色系，加上單層波浪 */
   .slot.charging,
   .batt.charging {
     position: relative;
@@ -64,25 +64,7 @@
     z-index: 2;
   }
 
-  /* 後方半透明波浪（使用原本格子的 --c 色系，從底部往上填滿至 --p%） */
-  .slot.charging::before,
-  .batt.charging::before {
-    content: "";
-    position: absolute;
-    left: 50%;
-    top: calc((100 - var(--p, 50)) * 1%);
-    width: 240%;
-    padding-bottom: 240%;
-    background: var(--c);
-    opacity: 0.22;
-    border-radius: 40%;
-    transform: translate(-50%, 0);
-    animation: waveSpinBack 6s linear infinite;
-    z-index: 0;
-    pointer-events: none;
-  }
-
-  /* 前方波浪（略深一點，做出雙層液體晃動感） */
+  /* 單層波浪（使用原本格子的 --c 色系，從底部往上填滿至 --p%） */
   .slot.charging::after,
   .batt.charging::after {
     content: "";
@@ -92,21 +74,17 @@
     width: 240%;
     padding-bottom: 240%;
     background: var(--c);
-    opacity: 0.35;
+    opacity: 0.3;
     border-radius: 38%;
-    transform: translate(-50%, 2%);
-    animation: waveSpinFront 4.5s linear infinite;
+    transform: translate(-50%, 0);
+    animation: waveSpin 5s linear infinite;
     z-index: 1;
     pointer-events: none;
   }
 
-  @keyframes waveSpinBack {
+  @keyframes waveSpin {
     0%   { transform: translate(-50%, 0) rotate(0deg); }
-    100% { transform: translate(-50%, 0) rotate(360deg); }
-  }
-  @keyframes waveSpinFront {
-    0%   { transform: translate(-50%, 2%) rotate(0deg); }
-    100% { transform: translate(-50%, 2%) rotate(-360deg); }
+    100% { transform: translate(-50%, 0) rotate(-360deg); }
   }
 </style>
 </head>

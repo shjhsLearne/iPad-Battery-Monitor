@@ -24,7 +24,7 @@
 <meta property="og:image:alt" content="iPad 電量監控站：充電車格子圖標出要檢查的平板">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="iPad 電量監控站｜三峽國中資訊組">
-<meta name="twitter:description" content="每 30 分鐘自動從 Jamf 巡查全校 iPad 電量，找出可能沒插好或壞掉的充電線。">
+<meta name="twitter:description" content="每 30 分鐘自動從 Jamf 巡查全校 iPad 電量，找出半夜沒充飽、連續低電量，可能沒插好或壞掉的充電線。">
 <meta name="twitter:image" content="https://cagoooo.github.io/ipad-battery-monitor/og.png?v=1.3.0">
 <link rel="stylesheet" href="style.css?v=1.4.6">
 <style>
@@ -47,6 +47,66 @@
   }
   .btn-toggle:hover {
     background: #f3f4f6;
+  }
+
+  /* 充電中：保留原本形狀與色系，只加上依電量高度起伏的波浪 */
+  .slot.charging,
+  .batt.charging {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+  }
+
+  /* 確保編號與電量數字永遠浮在波浪上方 */
+  .slot.charging > *,
+  .batt.charging > * {
+    position: relative;
+    z-index: 2;
+  }
+
+  /* 後方半透明波浪（使用原本格子的 --c 色系） */
+  .slot.charging::before,
+  .batt.charging::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: calc(var(--p, 50) * 1%);
+    width: 240%;
+    padding-bottom: 240%;
+    background: var(--c);
+    opacity: 0.22;
+    border-radius: 40%;
+    transform: translate(-50%, 0);
+    animation: waveSpinBack 6s linear infinite;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  /* 前方波浪（略深一點，做出雙層液體晃動感） */
+  .slot.charging::after,
+  .batt.charging::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: calc(var(--p, 50) * 1%);
+    width: 240%;
+    padding-bottom: 240%;
+    background: var(--c);
+    opacity: 0.35;
+    border-radius: 38%;
+    transform: translate(-50%, 2%);
+    animation: waveSpinFront 4.5s linear infinite;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  @keyframes waveSpinBack {
+    0%   { transform: translate(-50%, 0) rotate(0deg); }
+    100% { transform: translate(-50%, 0) rotate(360deg); }
+  }
+  @keyframes waveSpinFront {
+    0%   { transform: translate(-50%, 2%) rotate(0deg); }
+    100% { transform: translate(-50%, 2%) rotate(-360deg); }
   }
 </style>
 </head>
@@ -81,7 +141,7 @@
         <label class="chk"><input type="checkbox" id="showTeacher"> 包含老師機</label>
         <label class="chk"><input type="checkbox" id="hideDone"> 隱藏已檢查</label>
         <button class="btn" id="copyList" type="button">📋 複製清單</button>
-        <button class="btn-toggle" id="toggleTodo" type="button" aria-expanded="true" aria-controls="todoList">收合 ▲</button>
+        <button class="btn-toggle" id="toggleTodo" type="button" aria-expanded="false" aria-controls="todoList">展開 ▼</button>
       </div>
     </div>
     <div id="todoList" class="todo-list"></div>
@@ -155,7 +215,7 @@
   <button type="button" class="btn-update" id="updateNow">立即更新</button>
   <button type="button" class="btn-later" id="updateLater" aria-label="稍後再說">稍後</button>
 </div>
-<script src="app.js?v=1.4.6"></script>
+<script src="app.js?v=1.4.7"></script>
 <script>
   (() => {
     const section = document.getElementById("todo");
@@ -168,6 +228,7 @@
       btn.textContent = collapsed ? "展開 ▼" : "收合 ▲";
     };
 
+    // 每次打開網頁都預設收合
     let collapsed = true;
     apply(collapsed);
 
@@ -177,3 +238,5 @@
     });
   })();
 </script>
+</body>
+</html>

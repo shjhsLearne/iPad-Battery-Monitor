@@ -49,12 +49,19 @@
     background: #f3f4f6;
   }
 
-  /* 充電中：保留原本形狀與色系，加上單層波浪 */
+  /* 充電中：保留原本形狀與色系，移除原本靜態的水平電量底色 */
   .slot.charging,
   .batt.charging {
     position: relative;
     overflow: hidden;
     isolation: isolate;
+    background: #fff !important;
+  }
+
+  /* 關掉 style.css 原本靜態的電量色塊（那條死板的水平線） */
+  .slot.charging::before,
+  .batt.charging::before {
+    display: none !important;
   }
 
   /* 確保編號與電量數字永遠浮在波浪上方 */
@@ -74,7 +81,7 @@
     width: 240%;
     padding-bottom: 240%;
     background: var(--c);
-    opacity: 0.3;
+    opacity: 0.25;
     border-radius: 38%;
     transform: translate(-50%, 0);
     animation: waveSpin 5s linear infinite;

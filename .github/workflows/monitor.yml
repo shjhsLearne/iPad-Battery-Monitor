@@ -2,7 +2,7 @@ name: iPad 電量監控（每 30 分鐘）
 
 on:
   schedule:
-    # 主要由 Google Apps Script 鬧鐘每 30 分鐘觸發；GitHub 內建排程常延遲好幾小時，只當備援（每 6 小時）
+    # 主要由 Google Apps Script 鬧鐘觸發；GitHub 內建排程常延遲好幾小時，只當備援（每 6 小時）
     # GitHub 整點最塞，故意錯開分鐘數（UTC 時間）
     - cron: "23 */6 * * *"
   workflow_dispatch:
@@ -32,7 +32,8 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - name: 簽出程式碼
+        uses: actions/checkout@v4
 
       # 自動算出「你的帳號.github.io/你的專案名稱/」，別校複製後不用改
       - name: 算出監控站網址
@@ -40,7 +41,8 @@ jobs:
           owner="${GITHUB_REPOSITORY_OWNER,,}"
           echo "SITE_URL=https://${owner}.github.io/${GITHUB_REPOSITORY#*/}/" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-python@v5
+      - name: 設定 Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
@@ -84,22 +86,17 @@ jobs:
             git push
           fi
 
-      - name: 分享卡片網址換成這個專案的網址（別校套用時 LINE、Facebook 預覽圖才抓得到）
+      - name: 分享卡片網址換成這個專案的網址
         run: sed -i "s#https://cagoooo.github.io/ipad-battery-monitor/#${SITE_URL}#g" site/index.html
 
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - name: 設定 GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: 上傳網頁包裹
+        uses: actions/upload-pages-artifact@v3
         with:
           path: site
-      # GitHub 偶爾剛收下網頁包裹、自己卻還查不到（Found 0 artifact），先等一下再發布，失敗就再試一次
-      - name: 等 GitHub 登記好網頁包裹
-        run: sleep 8
-      - id: deploy
-        uses: actions/deploy-pages@v4
-        continue-on-error: true
-      - name: 發布失敗時等 30 秒再試
-        if: steps.deploy.outcome == 'failure'
-        run: sleep 30
-      - id: deploy_retry
-        if: steps.deploy.outcome == 'failure'
+
+      - name: 發布至 GitHub Pages
+        id: deploy
         uses: actions/deploy-pages@v4
